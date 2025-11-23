@@ -17,7 +17,7 @@ import java.util.List;
  */
 @Slf4j
 @RestController
-@RequestMapping("/student")
+@RequestMapping("/api/student")
 public class StudentInfoController {
 
     @Autowired

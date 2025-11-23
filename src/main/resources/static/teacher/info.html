@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人信息 - 教师端</title>
+    <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+    <div class="header">
+        <h1>教务管理系统 - 教师端</h1>
+        <div class="user-info">
+            <span id="userName"></span>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+
+    <div class="nav-menu">
+        <ul>
+            <li><a href="/teacher/index.html">首页</a></li>
+            <li><a href="/teacher/info.html" class="active">个人信息</a></li>
+            <li><a href="/teacher/myCourses.html">我的课程</a></li>
+            <li><a href="/teacher/gradeManagement.html">成绩管理</a></li>
+        </ul>
+    </div>
+
+    <div class="container">
+        <div class="content">
+            <h2>个人信息</h2>
+            
+            <div class="form-container">
+                <form id="infoForm">
+                    <input type="hidden" id="teacherId">
+                    <input type="hidden" id="userId">
+                    <div class="form-group">
+                        <label for="teacherNo">教师编号 *</label>
+                        <input type="text" id="teacherNo" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="name">姓名 *</label>
+                        <input type="text" id="name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="departmentId">学院 *</label>
+                        <select id="departmentId" required>
+                            <option value="">请选择学院</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="title">职称</label>
+                        <select id="title">
+                            <option value="">请选择职称</option>
+                            <option value="教授">教授</option>
+                            <option value="副教授">副教授</option>
+                            <option value="讲师">讲师</option>
+                        </select>
+                    </div>
+                    <div style="text-align: right; margin-top: 20px;">
+                        <button type="submit" class="btn btn-primary">保存</button>
+                    </div>
+                </form>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        checkLogin();
+
+        const userInfo = getUserInfo();
+        if (userInfo && userInfo.role !== 'teacher') {
+            window.location.href = '/admin/index.html';
+        }
+        if (userInfo) {
+            document.getElementById('userName').textContent = '欢迎，' + userInfo.username;
+        }
+
+        // 加载学院列表
+        async function loadDepartments() {
+            const result = await get('/department/list');
+            if (result && result.code === 1) {
+                const select = document.getElementById('departmentId');
+                result.data.forEach(dept => {
+                    const option = document.createElement('option');
+                    option.value = dept.id;
+                    option.textContent = dept.name;
+                    select.appendChild(option);
+                });
+            }
+        }
+
+        // 加载教师信息
+        async function loadTeacherInfo() {
+            const result = await get(`/teacherPortal/info/${userInfo.userId}`);
+            if (result && result.code === 1) {
+                const teacher = result.data;
+                document.getElementById('teacherId').value = teacher.teacherId;
+                document.getElementById('userId').value = teacher.userId;
+                document.getElementById('teacherNo').value = teacher.teacherNo || '';
+                document.getElementById('name').value = teacher.name || '';
+                document.getElementById('departmentId').value = teacher.departmentId || '';
+                document.getElementById('title').value = teacher.title || '';
+            } else {
+                // 教师信息不存在，只设置userId，允许用户填写信息后创建
+                document.getElementById('userId').value = userInfo.userId;
+                showMessage('请完善您的教师信息', 'info');
+            }
+        }
+
+        // 表单提交
+        document.getElementById('infoForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const teacherId = document.getElementById('teacherId').value;
+            const data = {
+                userId: document.getElementById('userId').value,
+                teacherNo: document.getElementById('teacherNo').value,
+                name: document.getElementById('name').value,
+                departmentId: parseInt(document.getElementById('departmentId').value),
+                title: document.getElementById('title').value
+            };
+
+            // 如果有teacherId则带上
+            if (teacherId) {
+                data.teacherId = teacherId;
+            }
+
+            // 统一使用PUT方法，后端会自动判断是新增还是更新
+            const result = await put('/teacherPortal/info', data);
+            
+            if (result && result.code === 1) {
+                showMessage('保存成功');
+                // 重新加载教师信息
+                setTimeout(() => {
+                    loadTeacherInfo();
+                }, 1000);
+            } else {
+                showMessage(result ? result.msg : '保存失败', 'error');
+            }
+        });
+
+        // 页面加载时执行
+        loadDepartments();
+        loadTeacherInfo();
+    </script>
+</body>
+</html>

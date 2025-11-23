@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系统测试页面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .test-section h3 {
+            margin-top: 0;
+        }
+        button {
+            padding: 8px 16px;
+            margin: 5px;
+            cursor: pointer;
+        }
+        .result {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #f5f5f5;
+            border-radius: 3px;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .success { background-color: #d4edda; }
+        .error { background-color: #f8d7da; }
+    </style>
+</head>
+<body>
+    <h1>教务系统测试页面</h1>
+    
+    <div class="test-section">
+        <h3>1. 登录状态检查</h3>
+        <p>Token: <span id="tokenStatus">未检测</span></p>
+        <p>用户信息: <span id="userStatus">未检测</span></p>
+        <button onclick="checkLoginStatus()">检查登录状态</button>
+        <button onclick="clearStorage()">清除存储</button>
+        <button onclick="goToLogin()">前往登录</button>
+    </div>
+
+    <div class="test-section">
+        <h3>2. API 连接测试</h3>
+        <button onclick="testDepartment()">测试学院列表</button>
+        <button onclick="testCourse()">测试课程列表</button>
+        <button onclick="testStudent()">测试学生列表</button>
+        <button onclick="testTeacher()">测试教师列表</button>
+        <div id="apiResult" class="result"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>3. 数据库连接测试</h3>
+        <button onclick="testAllEndpoints()">测试所有端点</button>
+        <div id="dbResult" class="result"></div>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        // 检查登录状态
+        function checkLoginStatus() {
+            const token = getToken();
+            const userInfo = getUserInfo();
+            
+            document.getElementById('tokenStatus').textContent = token ? '已存在' : '不存在';
+            document.getElementById('userStatus').textContent = userInfo ? JSON.stringify(userInfo, null, 2) : '不存在';
+            
+            console.log('Token:', token);
+            console.log('UserInfo:', userInfo);
+        }
+
+        // 清除存储
+        function clearStorage() {
+            localStorage.clear();
+            document.cookie = "token=; path=/; max-age=0";
+            alert('已清除所有存储数据');
+            checkLoginStatus();
+        }
+
+        // 前往登录
+        function goToLogin() {
+            window.location.href = '/login.html';
+        }
+
+        // 测试学院接口
+        async function testDepartment() {
+            showLoading('apiResult');
+            const result = await get('/department/list');
+            displayResult('apiResult', '学院列表', result);
+        }
+
+        // 测试课程接口
+        async function testCourse() {
+            showLoading('apiResult');
+            const result = await get('/course/page?page=1&pageSize=10&courseName=&departmentId=');
+            displayResult('apiResult', '课程列表', result);
+        }
+
+        // 测试学生接口
+        async function testStudent() {
+            showLoading('apiResult');
+            const result = await get('/api/student/page?page=1&pageSize=10&name=&studentNo=&departmentId=');
+            displayResult('apiResult', '学生列表', result);
+        }
+
+        // 测试教师接口
+        async function testTeacher() {
+            showLoading('apiResult');
+            const result = await get('/api/teacher/page?page=1&pageSize=10&name=&teacherNo=&departmentId=');
+            displayResult('apiResult', '教师列表', result);
+        }
+
+        // 测试所有端点
+        async function testAllEndpoints() {
+            const resultDiv = document.getElementById('dbResult');
+            showLoading('dbResult');
+            
+            const endpoints = [
+                { name: '学院管理', url: '/department/list' },
+                { name: '用户管理', url: '/user/page?page=1&pageSize=10&username=&role=' },
+                { name: '学生管理', url: '/api/student/page?page=1&pageSize=10&name=&studentNo=&departmentId=' },
+                { name: '教师管理', url: '/api/teacher/page?page=1&pageSize=10&name=&teacherNo=&departmentId=' },
+                { name: '课程管理', url: '/course/page?page=1&pageSize=10&courseName=&departmentId=' },
+                { name: '课程班级', url: '/courseClass/page?page=1&pageSize=10&className=&courseId=' },
+                { name: '选课管理', url: '/enrollment/page?page=1&pageSize=10&studentId=&classId=' },
+                { name: '成绩管理', url: '/score/page?page=1&pageSize=10&studentId=&classId=' }
+            ];
+            
+            let output = '测试结果:\n\n';
+            let successCount = 0;
+            let failCount = 0;
+            
+            for (const endpoint of endpoints) {
+                try {
+                    const result = await get(endpoint.url);
+                    if (result && result.code === 1) {
+                        output += `✓ ${endpoint.name}: 成功\n`;
+                        if (result.data) {
+                            if (result.data.records) {
+                                output += `  数据量: ${result.data.records.length} 条\n`;
+                            } else if (Array.isArray(result.data)) {
+                                output += `  数据量: ${result.data.length} 条\n`;
+                            }
+                        }
+                        successCount++;
+                    } else {
+                        output += `✗ ${endpoint.name}: 失败 - ${result ? result.msg : '未知错误'}\n`;
+                        failCount++;
+                    }
+                } catch (error) {
+                    output += `✗ ${endpoint.name}: 异常 - ${error.message}\n`;
+                    failCount++;
+                }
+            }
+            
+            output += `\n总计: ${successCount} 成功, ${failCount} 失败`;
+            
+            resultDiv.textContent = output;
+            resultDiv.className = failCount === 0 ? 'result success' : 'result error';
+        }
+
+        // 显示加载状态
+        function showLoading(elementId) {
+            document.getElementById(elementId).textContent = '加载中...';
+            document.getElementById(elementId).className = 'result';
+        }
+
+        // 显示结果
+        function displayResult(elementId, title, result) {
+            const resultDiv = document.getElementById(elementId);
+            if (result) {
+                resultDiv.textContent = `${title}:\n${JSON.stringify(result, null, 2)}`;
+                resultDiv.className = result.code === 1 ? 'result success' : 'result error';
+            } else {
+                resultDiv.textContent = `${title}: 未登录或网络错误`;
+                resultDiv.className = 'result error';
+            }
+        }
+
+        // 页面加载时检查登录状态
+        window.onload = function() {
+            checkLoginStatus();
+        };
+    </script>
+</body>
+</html>

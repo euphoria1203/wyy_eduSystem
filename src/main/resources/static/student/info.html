@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人信息 - 学生端</title>
+    <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+    <div class="header">
+        <h1>教务管理系统 - 学生端</h1>
+        <div class="user-info">
+            <span id="userName"></span>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+
+    <div class="nav-menu">
+        <ul>
+            <li><a href="/student/index.html">首页</a></li>
+            <li><a href="/student/info.html" class="active">个人信息</a></li>
+            <li><a href="/student/selectCourse.html">选课</a></li>
+            <li><a href="/student/myCourses.html">我的选课</a></li>
+            <li><a href="/student/myScores.html">我的成绩</a></li>
+        </ul>
+    </div>
+
+    <div class="container">
+        <div class="content">
+            <h2>个人信息</h2>
+            
+            <div class="form-container">
+                <form id="infoForm">
+                    <input type="hidden" id="studentId">
+                    <input type="hidden" id="userId">
+                    <div class="form-group">
+                        <label for="studentNo">学号 *</label>
+                        <input type="text" id="studentNo" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="name">姓名 *</label>
+                        <input type="text" id="name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="gender">性别 *</label>
+                        <select id="gender" required>
+                            <option value="">请选择</option>
+                            <option value="male">男</option>
+                            <option value="female">女</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="departmentId">学院 *</label>
+                        <select id="departmentId" required>
+                            <option value="">请选择学院</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="enrollmentYear">入学年份 *</label>
+                        <input type="number" id="enrollmentYear" required>
+                    </div>
+                    <div style="text-align: right; margin-top: 20px;">
+                        <button type="submit" class="btn btn-primary">保存</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        let studentInfo = null;
+        let departments = [];
+
+        checkLogin();
+
+        const userInfo = getUserInfo();
+        if (userInfo && userInfo.role !== 'student') {
+            window.location.href = '/admin/index.html';
+        }
+        if (userInfo) {
+            document.getElementById('userName').textContent = '欢迎，' + userInfo.username;
+        }
+
+        // 加载学院列表
+        async function loadDepartments() {
+            try {
+                console.log('开始加载学院列表...');
+                const result = await get('/department/list');
+                console.log('学院列表请求结果:', result);
+                
+                if (result && result.code === 1) {
+                    departments = result.data;
+                    console.log('学院数据:', departments);
+                    
+                    const select = document.getElementById('departmentId');
+                    if (!select) {
+                        console.error('找不到departmentId元素');
+                        return;
+                    }
+                    
+                    // 清空现有选项（保留第一个"请选择学院"选项）
+                    while (select.options.length > 1) {
+                        select.remove(1);
+                    }
+                    
+                    if (departments && departments.length > 0) {
+                        departments.forEach(dept => {
+                            const option = document.createElement('option');
+                            option.value = dept.id;
+                            option.textContent = dept.name;
+                            select.appendChild(option);
+                        });
+                        console.log('学院列表加载成功，共' + departments.length + '个学院');
+                    } else {
+                        console.warn('学院列表为空');
+                        showMessage('暂无学院数据，请联系管理员', 'error');
+                    }
+                } else {
+                    console.error('加载学院列表失败:', result);
+                    showMessage(result ? result.msg : '加载学院列表失败', 'error');
+                }
+            } catch (error) {
+                console.error('加载学院列表异常:', error);
+                showMessage('加载学院列表失败: ' + error.message, 'error');
+            }
+        }
+
+        // 加载学生信息
+        async function loadStudentInfo() {
+            if (!userInfo || !userInfo.userId) {
+                showMessage('无法获取用户信息', 'error');
+                return;
+            }
+
+            const result = await get(`/studentPortal/info/${userInfo.userId}`);
+            if (result && result.code === 1) {
+                studentInfo = result.data;
+                if (studentInfo) {
+                    document.getElementById('studentId').value = studentInfo.studentId || '';
+                    document.getElementById('userId').value = studentInfo.userId || userInfo.userId;
+                    document.getElementById('studentNo').value = studentInfo.studentNo || '';
+                    document.getElementById('name').value = studentInfo.name || '';
+                    document.getElementById('gender').value = studentInfo.gender || '';
+                    document.getElementById('departmentId').value = studentInfo.departmentId || '';
+                    document.getElementById('enrollmentYear').value = studentInfo.enrollmentYear || '';
+                } else {
+                    // 如果没有学生信息，初始化表单
+                    document.getElementById('userId').value = userInfo.userId;
+                }
+            } else {
+                // 如果没有学生信息，初始化表单
+                document.getElementById('userId').value = userInfo.userId;
+            }
+        }
+
+        // 表单提交
+        document.getElementById('infoForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const data = {
+                userId: document.getElementById('userId').value,
+                studentNo: document.getElementById('studentNo').value,
+                name: document.getElementById('name').value,
+                gender: document.getElementById('gender').value,
+                departmentId: parseInt(document.getElementById('departmentId').value),
+                enrollmentYear: parseInt(document.getElementById('enrollmentYear').value)
+            };
+
+            if (studentInfo && studentInfo.studentId) {
+                data.studentId = studentInfo.studentId;
+                // 更新
+                const result = await put('/studentPortal/info', data);
+                if (result && result.code === 1) {
+                    showMessage('更新成功');
+                    loadStudentInfo();
+                } else {
+                    showMessage(result ? result.msg : '更新失败', 'error');
+                }
+            } else {
+                // 新增
+                const result = await post('/api/student', data);
+                if (result && result.code === 1) {
+                    showMessage('保存成功');
+                    loadStudentInfo();
+                } else {
+                    showMessage(result ? result.msg : '保存失败', 'error');
+                }
+            }
+        });
+
+        // 初始化 - 页面加载完成后执行
+        (async function init() {
+            console.log('开始初始化学生信息页面...');
+            try {
+                await loadDepartments();
+                await loadStudentInfo();
+                console.log('初始化完成');
+            } catch (error) {
+                console.error('初始化失败:', error);
+                showMessage('初始化失败: ' + error.message, 'error');
+            }
+        })();
+    </script>
+</body>
+</html>
+

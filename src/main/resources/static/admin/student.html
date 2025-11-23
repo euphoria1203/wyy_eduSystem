@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>学生管理 - 教务管理系统</title>
+    <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+    <div class="header">
+        <h1>教务管理系统</h1>
+        <div class="user-info">
+            <span id="userName"></span>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+
+    <div class="nav-menu">
+        <ul>
+            <li><a href="/admin/index.html">首页</a></li>
+            <li><a href="/admin/department.html">学院管理</a></li>
+            <li><a href="/admin/user.html">用户管理</a></li>
+            <li><a href="/admin/student.html" class="active">学生管理</a></li>
+            <li><a href="/admin/teacher.html">教师管理</a></li>
+            <li><a href="/admin/course.html">课程管理</a></li>
+            <li><a href="/admin/courseClass.html">课程班级</a></li>
+            <li><a href="/admin/enrollment.html">选课管理</a></li>
+            <li><a href="/admin/score.html">成绩管理</a></li>
+            <li><a href="/admin/logSync.html">同步日志</a></li>
+        </ul>
+    </div>
+
+    <div class="container">
+        <div class="content">
+            <div class="action-bar">
+                <h2>学生管理</h2>
+                <button class="btn btn-primary" onclick="openAddModal()">新增学生</button>
+            </div>
+
+            <div class="search-bar">
+                <input type="text" id="searchName" placeholder="姓名">
+                <input type="text" id="searchStudentNo" placeholder="学号">
+                <input type="number" id="searchDepartmentId" placeholder="学院ID">
+                <button class="btn btn-primary" onclick="search()">搜索</button>
+                <button class="btn" onclick="resetSearch()">重置</button>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>学生ID</th>
+                            <th>学号</th>
+                            <th>姓名</th>
+                            <th>性别</th>
+                            <th>学院ID</th>
+                            <th>入学年份</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pagination" id="pagination">
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增/编辑模态框 -->
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">新增学生</h2>
+                <span class="close" onclick="closeModal()">&times;</span>
+            </div>
+            <form id="form">
+                <input type="hidden" id="formStudentId">
+                <div class="form-group">
+                    <label for="formUserId">用户ID *</label>
+                    <input type="text" id="formUserId" required>
+                </div>
+                <div class="form-group">
+                    <label for="formStudentNo">学号 *</label>
+                    <input type="text" id="formStudentNo" required>
+                </div>
+                <div class="form-group">
+                    <label for="formName">姓名 *</label>
+                    <input type="text" id="formName" required>
+                </div>
+                <div class="form-group">
+                    <label for="formGender">性别 *</label>
+                    <select id="formGender" required>
+                        <option value="">请选择</option>
+                        <option value="male">男</option>
+                        <option value="female">女</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="formDepartmentId">学院ID *</label>
+                    <input type="number" id="formDepartmentId" required>
+                </div>
+                <div class="form-group">
+                    <label for="formEnrollmentYear">入学年份 *</label>
+                    <input type="number" id="formEnrollmentYear" required>
+                </div>
+                <div style="text-align: right; margin-top: 20px;">
+                    <button type="button" class="btn" onclick="closeModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        let currentPage = 1;
+        const pageSize = 10;
+        let currentEditId = null;
+
+        checkLogin();
+
+        const userInfo = getUserInfo();
+        if (userInfo) {
+            document.getElementById('userName').textContent = '欢迎，' + userInfo.username;
+        }
+
+        async function loadData() {
+            console.log('开始加载学生数据...');
+            const name = document.getElementById('searchName').value;
+            const studentNo = document.getElementById('searchStudentNo').value;
+            const departmentId = document.getElementById('searchDepartmentId').value;
+            const url = `/api/student/page?page=${currentPage}&pageSize=${pageSize}&name=${encodeURIComponent(name || '')}&studentNo=${encodeURIComponent(studentNo || '')}&departmentId=${departmentId || ''}`;
+            console.log('请求URL:', url);
+            
+            const result = await get(url);
+            console.log('返回结果:', result);
+            
+            if (result && result.code === 1) {
+                const data = result.data;
+                console.log('Page数据:', data);
+                renderTable(data.records);
+                renderPagination(data.total, data.size);
+            } else {
+                console.error('加载失败:', result);
+                const tbody = document.getElementById('tableBody');
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: red;">加载失败: ${result ? result.msg : '未知错误'}</td></tr>`;
+                showMessage(result ? result.msg : '加载失败', 'error');
+            }
+        }
+
+        function renderTable(records) {
+            const tbody = document.getElementById('tableBody');
+            if (records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">暂无数据</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = records.map(item => `
+                <tr>
+                    <td>${item.studentId}</td>
+                    <td>${item.studentNo}</td>
+                    <td>${item.name}</td>
+                    <td>${item.gender === 'male' ? '男' : '女'}</td>
+                    <td>${item.departmentId}</td>
+                    <td>${item.enrollmentYear}</td>
+                    <td>
+                        <button class="btn btn-warning" onclick="edit('${item.studentId}')">编辑</button>
+                        <button class="btn btn-danger" onclick="del('${item.studentId}')">删除</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderPagination(total, size) {
+            const totalPages = Math.ceil(total / pageSize);
+            const pagination = document.getElementById('pagination');
+            
+            pagination.innerHTML = `
+                <button onclick="changePage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>上一页</button>
+                <span class="page-info">第 ${currentPage} 页 / 共 ${totalPages} 页 (共 ${total} 条)</span>
+                <button onclick="changePage(${currentPage + 1})" ${currentPage >= totalPages ? 'disabled' : ''}>下一页</button>
+            `;
+        }
+
+        function changePage(page) {
+            currentPage = page;
+            loadData();
+        }
+
+        function search() {
+            currentPage = 1;
+            loadData();
+        }
+
+        function resetSearch() {
+            document.getElementById('searchName').value = '';
+            document.getElementById('searchStudentNo').value = '';
+            document.getElementById('searchDepartmentId').value = '';
+            currentPage = 1;
+            loadData();
+        }
+
+        function openAddModal() {
+            currentEditId = null;
+            document.getElementById('modalTitle').textContent = '新增学生';
+            document.getElementById('form').reset();
+            document.getElementById('formStudentId').value = '';
+            document.getElementById('modal').style.display = 'block';
+        }
+
+        async function edit(id) {
+            const result = await get(`/api/student/${id}`);
+            if (result && result.code === 1) {
+                const item = result.data;
+                currentEditId = item.studentId;
+                document.getElementById('modalTitle').textContent = '编辑学生';
+                document.getElementById('formStudentId').value = item.studentId;
+                document.getElementById('formUserId').value = item.userId;
+                document.getElementById('formStudentNo').value = item.studentNo;
+                document.getElementById('formName').value = item.name;
+                document.getElementById('formGender').value = item.gender;
+                document.getElementById('formDepartmentId').value = item.departmentId;
+                document.getElementById('formEnrollmentYear').value = item.enrollmentYear;
+                document.getElementById('modal').style.display = 'block';
+            } else {
+                showMessage(result ? result.msg : '加载失败', 'error');
+            }
+        }
+
+        async function del(id) {
+            if (!confirm('确定要删除这条记录吗？')) return;
+            
+            const result = await deleteRequest(`/api/student/${id}`);
+            if (result && result.code === 1) {
+                showMessage('删除成功');
+                loadData();
+            } else {
+                showMessage(result ? result.msg : '删除失败', 'error');
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('modal').style.display = 'none';
+        }
+
+        document.getElementById('form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const data = {
+                userId: document.getElementById('formUserId').value,
+                studentNo: document.getElementById('formStudentNo').value,
+                name: document.getElementById('formName').value,
+                gender: document.getElementById('formGender').value,
+                departmentId: parseInt(document.getElementById('formDepartmentId').value),
+                enrollmentYear: parseInt(document.getElementById('formEnrollmentYear').value)
+            };
+            
+            if (currentEditId) {
+                data.studentId = currentEditId;
+            }
+            
+            const result = currentEditId 
+                ? await put('/api/student', data)
+                : await post('/api/student', data);
+            
+            if (result && result.code === 1) {
+                showMessage(result.msg || '操作成功');
+                closeModal();
+                loadData();
+            } else {
+                showMessage(result ? result.msg : '操作失败', 'error');
+            }
+        });
+
+        window.onclick = function(event) {
+            const modal = document.getElementById('modal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        }
+
+        loadData();
+    </script>
+</body>
+</html>
+

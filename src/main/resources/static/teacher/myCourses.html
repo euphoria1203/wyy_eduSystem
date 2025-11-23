@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的课程 - 教师端</title>
+    <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+    <div class="header">
+        <h1>教务管理系统 - 教师端</h1>
+        <div class="user-info">
+            <span id="userName"></span>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+
+    <div class="nav-menu">
+        <ul>
+            <li><a href="/teacher/index.html">首页</a></li>
+            <li><a href="/teacher/info.html">个人信息</a></li>
+            <li><a href="/teacher/myCourses.html" class="active">我的课程</a></li>
+            <li><a href="/teacher/gradeManagement.html">成绩管理</a></li>
+        </ul>
+    </div>
+
+    <div class="container">
+        <div class="content">
+            <h2>我的课程</h2>
+
+            <div class="toolbar">
+                <div class="search-box">
+                    <input type="text" id="searchSemester" placeholder="学期（如：2024-1）">
+                    <button class="btn" onclick="search()">搜索</button>
+                    <button class="btn" onclick="reset()">重置</button>
+                </div>
+                <button class="btn btn-primary" onclick="showAddModal()">+ 发布新课程</button>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>课程名称</th>
+                            <th>学期</th>
+                            <th>学分</th>
+                            <th>容量</th>
+                            <th>已选人数</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <tr>
+                            <td colspan="8" style="text-align: center; padding: 40px;">
+                                加载中...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pagination" id="pagination"></div>
+        </div>
+    </div>
+
+    <!-- 添加/编辑课程班级弹窗 -->
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2 id="modalTitle">发布新课程</h2>
+            <form id="courseForm">
+                <input type="hidden" id="formClassId">
+                <div class="form-group">
+                    <label for="formCourseId">课程 *</label>
+                    <select id="formCourseId" required>
+                        <option value="">请选择课程</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="formSemester">学期 *</label>
+                    <input type="text" id="formSemester" placeholder="如：2024-1" required>
+                </div>
+                <div class="form-group">
+                    <label for="formCapacity">容量 *</label>
+                    <input type="number" id="formCapacity" min="1" required>
+                </div>
+                <div class="form-group">
+                    <label for="formStatus">状态 *</label>
+                    <select id="formStatus" required>
+                        <option value="not_started">未开始</option>
+                        <option value="selectable">可选课</option>
+                        <option value="in_progress">进行中</option>
+                        <option value="finished">已结束</option>
+                    </select>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn" onclick="closeModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        checkLogin();
+
+        const userInfo = getUserInfo();
+        if (userInfo && userInfo.role !== 'teacher') {
+            window.location.href = '/admin/index.html';
+        }
+        if (userInfo) {
+            document.getElementById('userName').textContent = '欢迎，' + userInfo.username;
+        }
+
+        let currentPage = 1;
+        let pageSize = 10;
+        let currentEditId = null;
+
+        const statusMap = {
+            'not_started': '未开始',
+            'selectable': '可选课',
+            'in_progress': '进行中',
+            'finished': '已结束'
+        };
+
+        async function loadData() {
+            const semester = document.getElementById('searchSemester').value;
+            const url = `/teacherPortal/myCourses?page=${currentPage}&pageSize=${pageSize}&semester=${encodeURIComponent(semester || '')}`;
+            
+            const result = await get(url);
+            if (result && result.code === 1) {
+                renderTable(result.data.records);
+                renderPagination(result.data);
+            } else {
+                showMessage(result ? result.msg : '加载数据失败', 'error');
+            }
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">暂无数据</td></tr>';
+                return;
+            }
+
+            data.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${item.courseName || '-'}</td>
+                    <td>${item.semester || '-'}</td>
+                    <td>${item.credits || '-'}</td>
+                    <td>${item.capacity || '-'}</td>
+                    <td>${item.enrolledCount || 0}</td>
+                    <td>${statusMap[item.status] || item.status}</td>
+                    <td>
+                        <button class="btn-small" onclick="viewStudents('${item.classId}')">查看学生</button>
+                        <button class="btn-small" onclick="edit('${item.classId}')">编辑</button>
+                        <button class="btn-small btn-danger" onclick="del('${item.classId}')">删除</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderPagination(pageData) {
+            const pagination = document.getElementById('pagination');
+            pagination.innerHTML = '';
+
+            const totalPages = pageData.pages;
+            if (totalPages <= 1) return;
+
+            if (pageData.current > 1) {
+                const prevBtn = document.createElement('button');
+                prevBtn.textContent = '上一页';
+                prevBtn.onclick = () => {
+                    currentPage = pageData.current - 1;
+                    loadData();
+                };
+                pagination.appendChild(prevBtn);
+            }
+
+            for (let i = 1; i <= totalPages; i++) {
+                const btn = document.createElement('button');
+                btn.textContent = i;
+                btn.className = i === pageData.current ? 'active' : '';
+                btn.onclick = () => {
+                    currentPage = i;
+                    loadData();
+                };
+                pagination.appendChild(btn);
+            }
+
+            if (pageData.current < totalPages) {
+                const nextBtn = document.createElement('button');
+                nextBtn.textContent = '下一页';
+                nextBtn.onclick = () => {
+                    currentPage = pageData.current + 1;
+                    loadData();
+                };
+                pagination.appendChild(nextBtn);
+            }
+        }
+
+        function search() {
+            currentPage = 1;
+            loadData();
+        }
+
+        function reset() {
+            document.getElementById('searchSemester').value = '';
+            currentPage = 1;
+            loadData();
+        }
+
+        function showAddModal() {
+            currentEditId = null;
+            document.getElementById('modalTitle').textContent = '发布新课程';
+            document.getElementById('courseForm').reset();
+            document.getElementById('formClassId').value = '';
+            document.getElementById('modal').style.display = 'block';
+        }
+
+        async function edit(classId) {
+            const result = await get(`/courseClass/${classId}`);
+            if (result && result.code === 1) {
+                const item = result.data;
+                currentEditId = item.classId;
+                document.getElementById('modalTitle').textContent = '编辑课程';
+                document.getElementById('formClassId').value = item.classId;
+                document.getElementById('formCourseId').value = item.courseId;
+                document.getElementById('formSemester').value = item.semester;
+                document.getElementById('formCapacity').value = item.capacity;
+                document.getElementById('formStatus').value = item.status;
+                document.getElementById('modal').style.display = 'block';
+            } else {
+                showMessage(result ? result.msg : '获取数据失败', 'error');
+            }
+        }
+
+        async function del(classId) {
+            if (!confirm('确定要删除这个课程班级吗？已有学生选课的班级无法删除。')) return;
+            
+            const result = await deleteRequest(`/teacherPortal/courseClass/${classId}`);
+            if (result && result.code === 1) {
+                showMessage('删除成功');
+                loadData();
+            } else {
+                showMessage(result ? result.msg : '删除失败', 'error');
+            }
+        }
+
+        function viewStudents(classId) {
+            window.location.href = `/teacher/gradeManagement.html?classId=${classId}`;
+        }
+
+        function closeModal() {
+            document.getElementById('modal').style.display = 'none';
+        }
+
+        document.getElementById('courseForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const data = {
+                courseId: document.getElementById('formCourseId').value,
+                semester: document.getElementById('formSemester').value,
+                capacity: parseInt(document.getElementById('formCapacity').value),
+                status: document.getElementById('formStatus').value
+            };
+
+            if (currentEditId) {
+                data.classId = currentEditId;
+                const result = await put('/teacherPortal/courseClass', data);
+                if (result && result.code === 1) {
+                    showMessage('更新成功');
+                    closeModal();
+                    loadData();
+                } else {
+                    showMessage(result ? result.msg : '更新失败', 'error');
+                }
+            } else {
+                const result = await post('/teacherPortal/courseClass', data);
+                if (result && result.code === 1) {
+                    showMessage('创建成功');
+                    closeModal();
+                    loadData();
+                } else {
+                    showMessage(result ? result.msg : '创建失败', 'error');
+                }
+            }
+        });
+
+        async function loadCourses() {
+            const result = await get('/teacherPortal/availableCourses');
+            if (result && result.code === 1) {
+                const select = document.getElementById('formCourseId');
+                result.data.forEach(course => {
+                    const option = document.createElement('option');
+                    option.value = course.courseId;
+                    option.textContent = course.courseName;
+                    select.appendChild(option);
+                });
+            }
+        }
+
+        loadData();
+        loadCourses();
+    </script>
+</body>
+</html>

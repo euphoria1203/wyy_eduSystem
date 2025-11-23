@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>教务管理系统 - 登录</title>
+    <link rel="stylesheet" href="/css/common.css">
+    <style>
+        .login-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .login-box {
+            background-color: #fff;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 400px;
+        }
+        .login-box h2 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #333;
+        }
+        .login-box .form-group {
+            margin-bottom: 20px;
+        }
+        .login-box button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-box">
+            <h2>教务管理系统</h2>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="username">用户名</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">密码</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+                <button type="submit" class="btn btn-primary">登录</button>
+            </form>
+            <div id="errorMsg" style="color: red; margin-top: 10px; text-align: center; display: none;"></div>
+            <div style="text-align: center; margin-top: 15px; color: #666;">
+                还没有账号？<a href="/register.html" style="color: #1890ff; text-decoration: none;">立即注册</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const errorMsg = document.getElementById('errorMsg');
+            
+            errorMsg.style.display = 'none';
+            
+            try {
+                const result = await post('/auth/login', { username, password });
+                
+                if (result && result.code === 1) {
+                    setToken(result.data.token);
+                    setUserInfo(result.data);
+                    // 根据角色跳转到不同页面
+                    if (result.data.role === 'student') {
+                        window.location.href = '/student/index.html';
+                    } else if (result.data.role === 'teacher') {
+                        window.location.href = '/teacher/index.html';
+                    } else {
+                        window.location.href = '/admin/index.html';
+                    }
+                } else {
+                    errorMsg.textContent = result ? result.msg : '登录失败';
+                    errorMsg.style.display = 'block';
+                }
+            } catch (error) {
+                errorMsg.textContent = '登录失败: ' + error.message;
+                errorMsg.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>
+

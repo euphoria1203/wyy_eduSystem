@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>课程班级管理 - 教务管理系统</title>
+    <link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+    <div class="header">
+        <h1>教务管理系统</h1>
+        <div class="user-info">
+            <span id="userName"></span>
+            <button class="logout-btn" onclick="logout()">退出登录</button>
+        </div>
+    </div>
+
+    <div class="nav-menu">
+        <ul>
+            <li><a href="/admin/index.html">首页</a></li>
+            <li><a href="/admin/department.html">学院管理</a></li>
+            <li><a href="/admin/user.html">用户管理</a></li>
+            <li><a href="/admin/student.html">学生管理</a></li>
+            <li><a href="/admin/teacher.html">教师管理</a></li>
+            <li><a href="/admin/course.html">课程管理</a></li>
+            <li><a href="/admin/courseClass.html" class="active">课程班级</a></li>
+            <li><a href="/admin/enrollment.html">选课管理</a></li>
+            <li><a href="/admin/score.html">成绩管理</a></li>
+            <li><a href="/admin/logSync.html">同步日志</a></li>
+        </ul>
+    </div>
+
+    <div class="container">
+        <div class="content">
+            <div class="action-bar">
+                <h2>课程班级管理</h2>
+                <button class="btn btn-primary" onclick="openAddModal()">新增课程班级</button>
+            </div>
+
+            <div class="search-bar">
+                <input type="text" id="searchCourseId" placeholder="课程ID">
+                <input type="text" id="searchTeacherId" placeholder="教师ID">
+                <input type="text" id="searchSemester" placeholder="学期">
+                <select id="searchStatus">
+                    <option value="">全部状态</option>
+                    <option value="not_started">未开始</option>
+                    <option value="selectable">可选课</option>
+                    <option value="in_progress">进行中</option>
+                    <option value="finished">已结束</option>
+                </select>
+                <button class="btn btn-primary" onclick="search()">搜索</button>
+                <button class="btn" onclick="resetSearch()">重置</button>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>班级ID</th>
+                            <th>课程ID</th>
+                            <th>教师ID</th>
+                            <th>学期</th>
+                            <th>容量</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pagination" id="pagination">
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增/编辑模态框 -->
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">新增课程班级</h2>
+                <span class="close" onclick="closeModal()">&times;</span>
+            </div>
+            <form id="form">
+                <input type="hidden" id="formClassId">
+                <div class="form-group">
+                    <label for="formCourseId">课程ID *</label>
+                    <input type="text" id="formCourseId" required>
+                </div>
+                <div class="form-group">
+                    <label for="formTeacherId">教师ID *</label>
+                    <input type="text" id="formTeacherId" required>
+                </div>
+                <div class="form-group">
+                    <label for="formSemester">学期 *</label>
+                    <input type="text" id="formSemester" required>
+                </div>
+                <div class="form-group">
+                    <label for="formCapacity">容量 *</label>
+                    <input type="number" id="formCapacity" required>
+                </div>
+                <div class="form-group">
+                    <label for="formStatus">状态 *</label>
+                    <select id="formStatus" required>
+                        <option value="">请选择</option>
+                        <option value="not_started">未开始</option>
+                        <option value="selectable">可选课</option>
+                        <option value="in_progress">进行中</option>
+                        <option value="finished">已结束</option>
+                    </select>
+                </div>
+                <div style="text-align: right; margin-top: 20px;">
+                    <button type="button" class="btn" onclick="closeModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/js/common.js"></script>
+    <script>
+        let currentPage = 1;
+        const pageSize = 10;
+        let currentEditId = null;
+
+        checkLogin();
+
+        const userInfo = getUserInfo();
+        if (userInfo) {
+            document.getElementById('userName').textContent = '欢迎，' + userInfo.username;
+        }
+
+        async function loadData() {
+            console.log('开始加载课程班级数据...');
+            const courseId = document.getElementById('searchCourseId').value;
+            const teacherId = document.getElementById('searchTeacherId').value;
+            const semester = document.getElementById('searchSemester').value;
+            const status = document.getElementById('searchStatus').value;
+            const url = `/courseClass/page?page=${currentPage}&pageSize=${pageSize}&courseId=${encodeURIComponent(courseId || '')}&teacherId=${encodeURIComponent(teacherId || '')}&semester=${encodeURIComponent(semester || '')}&status=${encodeURIComponent(status || '')}`;
+            console.log('请求URL:', url);
+            
+            const result = await get(url);
+            console.log('返回结果:', result);
+            
+            if (result && result.code === 1) {
+                const data = result.data;
+                console.log('Page数据:', data);
+                renderTable(data.records);
+                renderPagination(data.total, data.size);
+            } else {
+                console.error('加载失败:', result);
+                const tbody = document.getElementById('tableBody');
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: red;">加载失败: ${result ? result.msg : '未知错误'}</td></tr>`;
+                showMessage(result ? result.msg : '加载失败', 'error');
+            }
+        }
+
+        function renderTable(records) {
+            const tbody = document.getElementById('tableBody');
+            if (records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center;">暂无数据</td></tr>';
+                return;
+            }
+            
+            const statusMap = {
+                'not_started': '未开始',
+                'selectable': '可选课',
+                'in_progress': '进行中',
+                'finished': '已结束'
+            };
+            
+            tbody.innerHTML = records.map(item => `
+                <tr>
+                    <td>${item.classId}</td>
+                    <td>${item.courseId}</td>
+                    <td>${item.teacherId}</td>
+                    <td>${item.semester}</td>
+                    <td>${item.capacity}</td>
+                    <td>${statusMap[item.status] || item.status}</td>
+                    <td>
+                        <button class="btn btn-warning" onclick="edit('${item.classId}')">编辑</button>
+                        <button class="btn btn-danger" onclick="del('${item.classId}')">删除</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderPagination(total, size) {
+            const totalPages = Math.ceil(total / pageSize);
+            const pagination = document.getElementById('pagination');
+            
+            pagination.innerHTML = `
+                <button onclick="changePage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>上一页</button>
+                <span class="page-info">第 ${currentPage} 页 / 共 ${totalPages} 页 (共 ${total} 条)</span>
+                <button onclick="changePage(${currentPage + 1})" ${currentPage >= totalPages ? 'disabled' : ''}>下一页</button>
+            `;
+        }
+
+        function changePage(page) {
+            currentPage = page;
+            loadData();
+        }
+
+        function search() {
+            currentPage = 1;
+            loadData();
+        }
+
+        function resetSearch() {
+            document.getElementById('searchCourseId').value = '';
+            document.getElementById('searchTeacherId').value = '';
+            document.getElementById('searchSemester').value = '';
+            document.getElementById('searchStatus').value = '';
+            currentPage = 1;
+            loadData();
+        }
+
+        function openAddModal() {
+            currentEditId = null;
+            document.getElementById('modalTitle').textContent = '新增课程班级';
+            document.getElementById('form').reset();
+            document.getElementById('formClassId').value = '';
+            document.getElementById('modal').style.display = 'block';
+        }
+
+        async function edit(id) {
+            const result = await get(`/courseClass/${id}`);
+            if (result && result.code === 1) {
+                const item = result.data;
+                currentEditId = item.classId;
+                document.getElementById('modalTitle').textContent = '编辑课程班级';
+                document.getElementById('formClassId').value = item.classId;
+                document.getElementById('formCourseId').value = item.courseId;
+                document.getElementById('formTeacherId').value = item.teacherId;
+                document.getElementById('formSemester').value = item.semester;
+                document.getElementById('formCapacity').value = item.capacity;
+                document.getElementById('formStatus').value = item.status;
+                document.getElementById('modal').style.display = 'block';
+            } else {
+                showMessage(result ? result.msg : '加载失败', 'error');
+            }
+        }
+
+        async function del(id) {
+            if (!confirm('确定要删除这条记录吗？')) return;
+            
+            const result = await deleteRequest(`/courseClass/${id}`);
+            if (result && result.code === 1) {
+                showMessage('删除成功');
+                loadData();
+            } else {
+                showMessage(result ? result.msg : '删除失败', 'error');
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('modal').style.display = 'none';
+        }
+
+        document.getElementById('form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const data = {
+                courseId: document.getElementById('formCourseId').value,
+                teacherId: document.getElementById('formTeacherId').value,
+                semester: document.getElementById('formSemester').value,
+                capacity: parseInt(document.getElementById('formCapacity').value),
+                status: document.getElementById('formStatus').value
+            };
+            
+            if (currentEditId) {
+                data.classId = currentEditId;
+            }
+            
+            const result = currentEditId 
+                ? await put('/courseClass', data)
+                : await post('/courseClass', data);
+            
+            if (result && result.code === 1) {
+                showMessage(result.msg || '操作成功');
+                closeModal();
+                loadData();
+            } else {
+                showMessage(result ? result.msg : '操作失败', 'error');
+            }
+        });
+
+        window.onclick = function(event) {
+            const modal = document.getElementById('modal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        }
+
+        loadData();
+    </script>
+</body>
+</html>
+
