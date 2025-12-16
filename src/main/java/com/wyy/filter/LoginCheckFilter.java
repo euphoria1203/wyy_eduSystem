@@ -11,6 +11,7 @@ import javax.servlet.*;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Objects;
 
 /**
  * 登录检查过滤器
@@ -35,26 +36,19 @@ public class LoginCheckFilter implements Filter {
         String[] urls = new String[]{
                 "/auth/login",          // 登录接口
                 "/auth/register",        // 注册接口
-                "/login.html",          // 登录页面
-                "/login.html/**",       // 登录页面及子路径
-                "/register.html",       // 注册页面
+                "/",                    // 根路径
                 "/index.html",          // 主页面
-                "/test.html",           // 测试页面
-                "/*.html",              // 所有HTML页面（前端JS会检查登录状态）
                 "/css/**",              // CSS文件
                 "/js/**",               // JS文件
-                "/*.css",               // CSS文件
-                "/*.js",                // JS文件
-                "/*.png",               // 图片
-                "/*.jpg",
-                "/*.jpeg",
-                "/*.gif",
-                "/*.ico",
+                "/img/**",              // 图片文件
+                "/fonts/**",            // 字体文件
+                "/favicon.ico",         // 图标
+                "/diagnostics/**",      // 数据源诊断接口
+            "/admin/sync/manual/**", // 手动全量同步接口（仅内部/运维使用）
                 "/doc.html",            // Swagger文档
                 "/webjars/**",          // Swagger资源
                 "/swagger-resources",   // Swagger资源
-                "/v2/api-docs",         // Swagger文档
-                "/favicon.ico"          // 图标
+                "/v2/api-docs"          // Swagger文档
         };
 
         // 3. 判断本次请求是否需要处理
@@ -86,16 +80,9 @@ public class LoginCheckFilter implements Filter {
         // 6. 判断token是否存在
         if (token == null || token.isEmpty()) {
             log.info("用户未登录，请求URI：{}", requestURI);
-            
-            // 判断是否为HTML页面请求
-            if (requestURI.endsWith(".html")) {
-                // HTML页面请求，重定向到登录页
-                response.sendRedirect("/login.html");
-            } else {
-                // API请求，返回JSON
-                response.setContentType("application/json;charset=UTF-8");
-                response.getWriter().write(JSON.toJSONString(R.error("NOTLOGIN")));
-            }
+            // API请求，返回JSON
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(JSON.toJSONString(R.error("NOTLOGIN")));
             return;
         }
 
@@ -115,15 +102,9 @@ public class LoginCheckFilter implements Filter {
             cookie.setMaxAge(0);
             response.addCookie(cookie);
             
-            // 判断是否为HTML页面请求
-            if (requestURI.endsWith(".html")) {
-                // HTML页面请求，重定向到登录页
-                response.sendRedirect("/login.html");
-            } else {
-                // API请求，返回JSON
-                response.setContentType("application/json;charset=UTF-8");
-                response.getWriter().write(JSON.toJSONString(R.error("NOTLOGIN")));
-            }
+            // API请求，返回JSON
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(JSON.toJSONString(R.error("NOTLOGIN")));
             return;
         }
 
@@ -136,8 +117,12 @@ public class LoginCheckFilter implements Filter {
      * 路径匹配，检查本次请求是否需要放行
      */
     public boolean check(String[] urls, String requestURI) {
+        if (requestURI == null) {
+            return false;
+        }
         for (String url : urls) {
-            boolean match = PATH_MATCHER.match(url, requestURI);
+            String pattern = Objects.requireNonNull(url, "white list url must not be null");
+            boolean match = PATH_MATCHER.match(pattern, requestURI);
             if (match) {
                 return true;
             }

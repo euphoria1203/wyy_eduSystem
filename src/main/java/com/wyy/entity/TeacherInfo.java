@@ -27,5 +27,18 @@ public class TeacherInfo implements Serializable {
     private String title;
 
     private Integer departmentId;
+
+    private String phone;
+
+    private String email;
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String username;
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String password;
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String departmentName;
 }
 

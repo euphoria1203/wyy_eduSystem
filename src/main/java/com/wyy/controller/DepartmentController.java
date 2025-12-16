@@ -4,13 +4,16 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wyy.common.R;
 import com.wyy.entity.Department;
+import com.wyy.service.DataSyncService;
 import com.wyy.service.DepartmentService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 学院管理
@@ -23,6 +26,9 @@ public class DepartmentController {
     @Autowired
     private DepartmentService departmentService;
 
+    @Autowired
+    private DataSyncService dataSyncService;
+
     /**
      * 新增学院
      */
@@ -30,6 +36,7 @@ public class DepartmentController {
     public R<String> save(@RequestBody Department department) {
         log.info("新增学院：{}", department);
         departmentService.save(department);
+        syncDepartment(department, "INSERT");
         return R.success("新增学院成功");
     }
 
@@ -46,7 +53,7 @@ public class DepartmentController {
         // 构造条件构造器
         LambdaQueryWrapper<Department> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.like(StringUtils.hasText(name), Department::getName, name);
-        queryWrapper.orderByAsc(Department::getId);
+        queryWrapper.orderByAsc(Department::getDepartmentId);
 
         // 执行查询
         departmentService.page(pageInfo, queryWrapper);
@@ -71,6 +78,7 @@ public class DepartmentController {
     public R<String> update(@RequestBody Department department) {
         log.info("修改学院：{}", department);
         departmentService.updateById(department);
+        syncDepartment(department, "UPDATE");
         return R.success("修改学院成功");
     }
 
@@ -81,6 +89,7 @@ public class DepartmentController {
     public R<String> delete(@PathVariable Integer id) {
         log.info("删除学院：{}", id);
         departmentService.removeById(id);
+        syncDepartment(new Department() {{ setDepartmentId(id); }}, "DELETE");
         return R.success("删除学院成功");
     }
 
@@ -91,6 +100,17 @@ public class DepartmentController {
     public R<List<Department>> list() {
         List<Department> list = departmentService.list();
         return R.success(list);
+    }
+
+    private void syncDepartment(Department department, String op) {
+        try {
+            Map<String, Object> data = new HashMap<>();
+            data.put("id", department.getDepartmentId());
+            data.put("name", department.getName());
+            dataSyncService.syncToAllDatabases("departments", op, String.valueOf(department.getDepartmentId()), data);
+        } catch (Exception e) {
+            log.error("同步学院失败，但不影响主库操作: {}", e.getMessage());
+        }
     }
 }
 

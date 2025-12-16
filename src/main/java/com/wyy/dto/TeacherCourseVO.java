@@ -18,6 +18,8 @@ public class TeacherCourseVO implements Serializable {
     private String semester;
     private Integer capacity;
     private String status;
+    private String scheduleTime;
+    private String location;
 
     // 课程信息
     private String courseName;

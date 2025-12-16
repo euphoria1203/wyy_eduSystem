@@ -1,6 +1,8 @@
 package com.wyy.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -25,8 +27,22 @@ public class LogSync implements Serializable {
 
     private String action; // 'INSERT','UPDATE','DELETE'
 
+    private String sourceDb; // mysql/sqlserver/postgresql
+
+    private String targetDb;
+
     private String syncStatus; // 'pending','success','failed'
 
+    private Integer retryCount;
+
+    private String lastError;
+
+    private Boolean conflictFlag;
+
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createTime;
+
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;
 }
 

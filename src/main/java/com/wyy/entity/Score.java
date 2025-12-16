@@ -29,5 +29,14 @@ public class Score implements Serializable {
     private BigDecimal totalScore;
 
     private LocalDateTime submitTime;
+
+    /**
+     * 成绩占比（前端传入，不落库）
+     */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private BigDecimal usualWeight;
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private BigDecimal finalWeight;
 }
 

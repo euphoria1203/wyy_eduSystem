@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wyy.common.R;
 import com.wyy.entity.LogSync;
+import com.wyy.service.DataSyncService;
 import com.wyy.service.LogSyncService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +23,8 @@ public class LogSyncController {
 
     @Autowired
     private LogSyncService logSyncService;
+    @Autowired
+    private DataSyncService dataSyncService;
 
     /**
      * 新增同步日志
@@ -37,9 +40,16 @@ public class LogSyncController {
      * 分页查询
      */
     @GetMapping("/page")
-    public R<Page<LogSync>> page(int page, int pageSize, String tableName, String action, String syncStatus) {
-        log.info("page = {}, pageSize = {}, tableName = {}, action = {}, syncStatus = {}", 
-                page, pageSize, tableName, action, syncStatus);
+    public R<Page<LogSync>> page(int page,
+                                 int pageSize,
+                                 String tableName,
+                                 String action,
+                                 String syncStatus,
+                                 String sourceDb,
+                                 String targetDb,
+                                 Boolean conflictFlag) {
+        log.info("page = {}, pageSize = {}, tableName = {}, action = {}, syncStatus = {}, sourceDb = {}, targetDb = {}, conflictFlag = {}",
+                page, pageSize, tableName, action, syncStatus, sourceDb, targetDb, conflictFlag);
 
         Page<LogSync> pageInfo = new Page<>(page, pageSize);
 
@@ -47,11 +57,20 @@ public class LogSyncController {
         queryWrapper.eq(StringUtils.hasText(tableName), LogSync::getTableName, tableName);
         queryWrapper.eq(StringUtils.hasText(action), LogSync::getAction, action);
         queryWrapper.eq(StringUtils.hasText(syncStatus), LogSync::getSyncStatus, syncStatus);
+        queryWrapper.eq(StringUtils.hasText(sourceDb), LogSync::getSourceDb, sourceDb);
+        queryWrapper.eq(StringUtils.hasText(targetDb), LogSync::getTargetDb, targetDb);
+        queryWrapper.eq(conflictFlag != null, LogSync::getConflictFlag, conflictFlag);
         queryWrapper.orderByDesc(LogSync::getUpdateTime);
 
         logSyncService.page(pageInfo, queryWrapper);
 
         return R.success(pageInfo);
+    }
+
+    @PostMapping("/retry/{id}")
+    public R<String> retry(@PathVariable String id) {
+        dataSyncService.retrySync(id);
+        return R.success("ok");
     }
 
     /**

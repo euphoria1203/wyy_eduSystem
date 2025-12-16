@@ -27,5 +27,8 @@ public class Course implements Serializable {
     private String createTeacher;
 
     private String description;
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String departmentName;
 }
 

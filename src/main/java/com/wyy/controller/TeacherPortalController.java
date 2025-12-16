@@ -4,9 +4,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wyy.common.R;
 import com.wyy.dto.ClassStudentVO;
+import com.wyy.dto.ClassScoreStatsVO;
 import com.wyy.dto.TeacherCourseVO;
 import com.wyy.entity.*;
 import com.wyy.service.*;
+import com.wyy.utils.TimeUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,9 +17,14 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 教师门户控制器
@@ -43,7 +50,46 @@ public class TeacherPortalController {
     private CourseService courseService;
 
     @Autowired
+    private DataSyncService dataSyncService;
+
+    @Autowired
     private StudentInfoService studentInfoService;
+
+    @Autowired
+    private DepartmentService departmentService;
+
+
+    /**
+     * 教师创建新的课程
+     */
+    @PostMapping("/course")
+    @Transactional(rollbackFor = Exception.class)
+    public R<Course> createCourse(@RequestBody Course course, HttpServletRequest request) {
+        String userId = (String) request.getAttribute("userId");
+        log.info("教师创建课程，userId: {}, course: {}", userId, course);
+
+        LambdaQueryWrapper<TeacherInfo> teacherWrapper = new LambdaQueryWrapper<>();
+        teacherWrapper.eq(TeacherInfo::getUserId, userId);
+        TeacherInfo teacherInfo = teacherInfoService.getOne(teacherWrapper);
+
+        if (teacherInfo == null) {
+            return R.error("请先在个人信息页面完善教师信息");
+        }
+
+        if (course.getCourseName() == null || course.getCourseName().trim().isEmpty()) {
+            return R.error("课程名称不能为空");
+        }
+
+        // 如果未指定院系，默认使用教师所在院系
+        if (course.getDepartmentId() == null) {
+            course.setDepartmentId(teacherInfo.getDepartmentId());
+        }
+        course.setCreateTeacher(teacherInfo.getTeacherId());
+
+        courseService.save(course);
+        syncCourse(course, "INSERT");
+        return R.success(course);
+    }
 
     /**
      * 获取教师个人信息
@@ -58,6 +104,13 @@ public class TeacherPortalController {
         if (teacherInfo == null) {
             teacherInfo = new TeacherInfo();
             teacherInfo.setUserId(userId);
+        } else {
+            if (teacherInfo.getDepartmentId() != null) {
+                Department dept = departmentService.getById(teacherInfo.getDepartmentId());
+                if (dept != null) {
+                    teacherInfo.setDepartmentName(dept.getName());
+                }
+            }
         }
         return R.success(teacherInfo);
     }
@@ -72,9 +125,11 @@ public class TeacherPortalController {
         // 如果没有teacherId，说明是新建，先保存
         if (teacherInfo.getTeacherId() == null || teacherInfo.getTeacherId().isEmpty()) {
             teacherInfoService.save(teacherInfo);
+            syncTeacherInfo(teacherInfo, "INSERT");
             return R.success("教师信息创建成功");
         } else {
             teacherInfoService.updateById(teacherInfo);
+            syncTeacherInfo(teacherInfo, "UPDATE");
             return R.success("更新成功");
         }
     }
@@ -159,12 +214,38 @@ public class TeacherPortalController {
             return R.error("请先在个人信息页面完善教师信息");
         }
 
+        if (courseClass.getCourseId() == null || courseClass.getCourseId().isEmpty()) {
+            return R.error("请选择课程");
+        }
+
+        // 检查时间冲突
+        if (courseClass.getSemester() != null && courseClass.getScheduleTime() != null) {
+            LambdaQueryWrapper<CourseClass> conflictWrapper = new LambdaQueryWrapper<>();
+            conflictWrapper.eq(CourseClass::getTeacherId, teacherInfo.getTeacherId());
+            conflictWrapper.eq(CourseClass::getSemester, courseClass.getSemester());
+            List<CourseClass> existingClasses = courseClassService.list(conflictWrapper);
+            
+            for (CourseClass existing : existingClasses) {
+                if (TimeUtil.hasConflict(courseClass.getScheduleTime(), existing.getScheduleTime())) {
+                    Course conflictCourse = courseService.getById(existing.getCourseId());
+                    String conflictName = conflictCourse != null ? conflictCourse.getCourseName() : "未知课程";
+                    return R.error("发布失败：与已有课程【" + conflictName + "】时间冲突");
+                }
+            }
+        }
+
+        Course course = courseService.getById(courseClass.getCourseId());
+        if (course == null) {
+            return R.error("所选课程不存在，请先创建课程");
+        }
+
         courseClass.setTeacherId(teacherInfo.getTeacherId());
         if (courseClass.getStatus() == null || courseClass.getStatus().isEmpty()) {
             courseClass.setStatus("not_started");
         }
-        
+
         courseClassService.save(courseClass);
+        syncCourseClass(courseClass, "INSERT");
         return R.success("课程班级创建成功");
     }
 
@@ -174,7 +255,36 @@ public class TeacherPortalController {
     @PutMapping("/courseClass")
     public R<String> updateCourseClass(@RequestBody CourseClass courseClass) {
         log.info("更新课程班级：{}", courseClass);
+        
+        // 检查时间冲突
+        if (courseClass.getScheduleTime() != null || courseClass.getSemester() != null) {
+             CourseClass existingClass = courseClassService.getById(courseClass.getClassId());
+             if (existingClass == null) return R.error("课程不存在");
+             
+             String teacherId = existingClass.getTeacherId();
+             String semester = courseClass.getSemester() != null ? courseClass.getSemester() : existingClass.getSemester();
+             String scheduleTime = courseClass.getScheduleTime() != null ? courseClass.getScheduleTime() : existingClass.getScheduleTime();
+             
+             LambdaQueryWrapper<CourseClass> conflictWrapper = new LambdaQueryWrapper<>();
+             conflictWrapper.eq(CourseClass::getTeacherId, teacherId);
+             conflictWrapper.eq(CourseClass::getSemester, semester);
+             conflictWrapper.ne(CourseClass::getClassId, courseClass.getClassId()); // Exclude self
+             List<CourseClass> otherClasses = courseClassService.list(conflictWrapper);
+             
+             for (CourseClass other : otherClasses) {
+                if (TimeUtil.hasConflict(scheduleTime, other.getScheduleTime())) {
+                    Course conflictCourse = courseService.getById(other.getCourseId());
+                    String conflictName = conflictCourse != null ? conflictCourse.getCourseName() : "未知课程";
+                    return R.error("更新失败：与已有课程【" + conflictName + "】时间冲突");
+                }
+             }
+        }
+        
         courseClassService.updateById(courseClass);
+        CourseClass latest = courseClassService.getById(courseClass.getClassId());
+        if (latest != null) {
+            syncCourseClass(latest, "UPDATE");
+        }
         return R.success("更新成功");
     }
 
@@ -195,7 +305,11 @@ public class TeacherPortalController {
             return R.error("该课程班级已有学生选课，无法删除");
         }
         
+        CourseClass existing = courseClassService.getById(classId);
         courseClassService.removeById(classId);
+        if (existing != null) {
+            syncCourseClass(existing, "DELETE");
+        }
         return R.success("删除成功");
     }
 
@@ -254,6 +368,59 @@ public class TeacherPortalController {
     }
 
     /**
+     * 班级成绩统计
+     */
+    @GetMapping("/classScoreStats/{classId}")
+    public R<ClassScoreStatsVO> getClassScoreStats(@PathVariable String classId) {
+        ClassScoreStatsVO vo = new ClassScoreStatsVO();
+        vo.setClassId(classId);
+
+        // 课程名称
+        CourseClass courseClass = courseClassService.getById(classId);
+        if (courseClass != null) {
+            Course course = courseService.getById(courseClass.getCourseId());
+            if (course != null) {
+                vo.setCourseName(course.getCourseName());
+            }
+        }
+
+        // 选课名单
+        List<Enrollment> enrollments = enrollmentService.list(
+                new LambdaQueryWrapper<Enrollment>().eq(Enrollment::getClassId, classId));
+        vo.setStudentCount(enrollments.size());
+
+        if (enrollments.isEmpty()) {
+            vo.setGradedCount(0);
+            return R.success(vo);
+        }
+
+        List<String> enrollmentIds = enrollments.stream()
+                .map(Enrollment::getEnrollmentId)
+                .collect(Collectors.toList());
+
+        List<Score> scores = scoreService.list(
+                new LambdaQueryWrapper<Score>().in(Score::getEnrollmentId, enrollmentIds));
+
+        List<BigDecimal> totals = scores.stream()
+                .map(Score::getTotalScore)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        vo.setGradedCount(totals.size());
+
+        if (totals.isEmpty()) {
+            return R.success(vo);
+        }
+
+        BigDecimal sum = totals.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        vo.setAverageScore(sum.divide(BigDecimal.valueOf(totals.size()), 2, RoundingMode.HALF_UP));
+        vo.setMaxScore(totals.stream().max(BigDecimal::compareTo).orElse(null));
+        vo.setMinScore(totals.stream().min(BigDecimal::compareTo).orElse(null));
+
+        return R.success(vo);
+    }
+
+    /**
      * 录入或更新学生成绩
      */
     @PostMapping("/score")
@@ -267,10 +434,21 @@ public class TeacherPortalController {
             return R.error("选课记录不存在");
         }
 
-        // 计算总分（平时成绩40% + 期末成绩60%）
+        // 使用传入占比，默认平时40%、期末60%
+        BigDecimal usualWeight = score.getUsualWeight() != null ? score.getUsualWeight() : new BigDecimal("0.4");
+        BigDecimal finalWeight = score.getFinalWeight() != null ? score.getFinalWeight() : new BigDecimal("0.6");
+
+        // 兜底：占比之和不为1时，按比例归一化
+        BigDecimal weightSum = usualWeight.add(finalWeight);
+        if (weightSum.compareTo(BigDecimal.ZERO) > 0 && weightSum.compareTo(BigDecimal.ONE) != 0) {
+            usualWeight = usualWeight.divide(weightSum, 4, BigDecimal.ROUND_HALF_UP);
+            finalWeight = finalWeight.divide(weightSum, 4, BigDecimal.ROUND_HALF_UP);
+        }
+
+        // 计算总分
         if (score.getUsualScore() != null && score.getFinalScore() != null) {
-            BigDecimal totalScore = score.getUsualScore().multiply(new BigDecimal("0.4"))
-                    .add(score.getFinalScore().multiply(new BigDecimal("0.6")));
+            BigDecimal totalScore = score.getUsualScore().multiply(usualWeight)
+                    .add(score.getFinalScore().multiply(finalWeight));
             score.setTotalScore(totalScore);
         }
         score.setSubmitTime(LocalDateTime.now());
@@ -284,11 +462,19 @@ public class TeacherPortalController {
             // 更新现有成绩
             score.setScoreId(existingScore.getScoreId());
             scoreService.updateById(score);
-            return R.success("成绩更新成功");
+            
+            // 同步更新到其他数据库
+            syncScoreData(score, "UPDATE");
+            
+            return R.success("成绩更新成功，已发送给学生");
         } else {
             // 新增成绩
             scoreService.save(score);
-            return R.success("成绩录入成功");
+            
+            // 同步新增到其他数据库
+            syncScoreData(score, "INSERT");
+            
+            return R.success("成绩录入成功，已发送给学生");
         }
     }
 
@@ -300,15 +486,112 @@ public class TeacherPortalController {
     public R<String> removeStudent(@PathVariable String enrollmentId) {
         log.info("删除选课记录：{}", enrollmentId);
         
+        // 先查询要删除的数据，便于同步
+        Enrollment enrollment = enrollmentService.getById(enrollmentId);
+
         // 先删除成绩记录
         LambdaQueryWrapper<Score> scoreWrapper = new LambdaQueryWrapper<>();
         scoreWrapper.eq(Score::getEnrollmentId, enrollmentId);
+        List<Score> scores = scoreService.list(scoreWrapper);
         scoreService.remove(scoreWrapper);
+        for (Score s : scores) {
+            syncScoreData(s, "DELETE");
+        }
         
         // 再删除选课记录
         enrollmentService.removeById(enrollmentId);
+        if (enrollment != null) {
+            syncEnrollment(enrollment, "DELETE");
+        }
         
         return R.success("删除成功");
+    }
+    
+    /**
+     * 同步成绩数据到其他数据库
+     */
+    private void syncScoreData(Score score, String operation) {
+        try {
+            Map<String, Object> syncData = new HashMap<>();
+            syncData.put("score_id", score.getScoreId());
+            syncData.put("enrollment_id", score.getEnrollmentId());
+            syncData.put("usual_score", score.getUsualScore());
+            syncData.put("final_score", score.getFinalScore());
+            syncData.put("total_score", score.getTotalScore());
+            syncData.put("submit_time", score.getSubmitTime());
+            
+            dataSyncService.syncToAllDatabases(
+                "scores", 
+                operation, 
+                score.getScoreId(), 
+                syncData
+            );
+            log.info("已触发成绩数据同步: scoreId={}, operation={}", score.getScoreId(), operation);
+        } catch (Exception e) {
+            log.error("同步成绩数据失败，但不影响主库操作: {}", e.getMessage());
+        }
+    }
+
+    private void syncCourse(Course course, String op) {
+        try {
+            Map<String, Object> data = new HashMap<>();
+            data.put("course_id", course.getCourseId());
+            data.put("course_name", course.getCourseName());
+            data.put("credits", course.getCredits());
+            data.put("department_id", course.getDepartmentId());
+            data.put("create_teacher", course.getCreateTeacher());
+            data.put("description", course.getDescription());
+            dataSyncService.syncToAllDatabases("courses", op, course.getCourseId(), data);
+        } catch (Exception e) {
+            log.error("同步课程失败，但不影响主库操作: {}", e.getMessage());
+        }
+    }
+
+    private void syncTeacherInfo(TeacherInfo teacherInfo, String op) {
+        try {
+            Map<String, Object> data = new HashMap<>();
+            data.put("teacher_id", teacherInfo.getTeacherId());
+            data.put("user_id", teacherInfo.getUserId());
+            data.put("teacher_no", teacherInfo.getTeacherNo());
+            data.put("name", teacherInfo.getName());
+            data.put("title", teacherInfo.getTitle());
+            data.put("department_id", teacherInfo.getDepartmentId());
+            data.put("phone", teacherInfo.getPhone());
+            data.put("email", teacherInfo.getEmail());
+            dataSyncService.syncToAllDatabases("teacher_info", op, teacherInfo.getTeacherId(), data);
+        } catch (Exception e) {
+            log.error("同步教师信息失败，但不影响主库操作: {}", e.getMessage());
+        }
+    }
+
+    private void syncCourseClass(CourseClass courseClass, String op) {
+        try {
+            Map<String, Object> data = new HashMap<>();
+            data.put("class_id", courseClass.getClassId());
+            data.put("course_id", courseClass.getCourseId());
+            data.put("teacher_id", courseClass.getTeacherId());
+            data.put("semester", courseClass.getSemester());
+            data.put("capacity", courseClass.getCapacity());
+            data.put("status", courseClass.getStatus());
+            data.put("schedule_time", courseClass.getScheduleTime());
+            data.put("location", courseClass.getLocation());
+            dataSyncService.syncToAllDatabases("course_class", op, courseClass.getClassId(), data);
+        } catch (Exception e) {
+            log.error("同步课程班级失败，但不影响主库操作: {}", e.getMessage());
+        }
+    }
+
+    private void syncEnrollment(Enrollment enrollment, String op) {
+        try {
+            Map<String, Object> data = new HashMap<>();
+            data.put("enrollment_id", enrollment.getEnrollmentId());
+            data.put("class_id", enrollment.getClassId());
+            data.put("student_id", enrollment.getStudentId());
+            data.put("select_time", enrollment.getSelectTime());
+            dataSyncService.syncToAllDatabases("enrollments", op, enrollment.getEnrollmentId(), data);
+        } catch (Exception e) {
+            log.error("同步选课记录失败，但不影响主库操作: {}", e.getMessage());
+        }
     }
 
     /**

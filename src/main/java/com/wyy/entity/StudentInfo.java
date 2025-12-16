@@ -29,5 +29,18 @@ public class StudentInfo implements Serializable {
     private Integer departmentId;
 
     private Integer enrollmentYear;
+
+    private String major;
+
+    private String className;
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String username;
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String password;
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String departmentName;
 }
 
