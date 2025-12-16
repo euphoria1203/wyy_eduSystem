@@ -21,6 +21,9 @@ public class Enrollment implements Serializable {
 
     private String studentId;
 
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String studentNo;
+
     private String classId;
 
     private LocalDateTime selectTime;

@@ -1,6 +1,6 @@
 package com.wyy.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.wyy.common.R;
 import com.wyy.entity.Enrollment;
@@ -44,16 +44,16 @@ public class EnrollmentController {
      * 分页查询
      */
     @GetMapping("/page")
-    public R<Page<Enrollment>> page(int page, int pageSize, String studentId, String classId) {
-        log.info("page = {}, pageSize = {}, studentId = {}, classId = {}", 
-                page, pageSize, studentId, classId);
+    public R<Page<Enrollment>> page(int page, int pageSize, String studentNo, String courseName) {
+        log.info("page = {}, pageSize = {}, studentNo = {}, courseName = {}", 
+                page, pageSize, studentNo, courseName);
 
         Page<Enrollment> pageInfo = new Page<>(page, pageSize);
 
-        LambdaQueryWrapper<Enrollment> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(StringUtils.hasText(studentId), Enrollment::getStudentId, studentId);
-        queryWrapper.eq(StringUtils.hasText(classId), Enrollment::getClassId, classId);
-        queryWrapper.orderByDesc(Enrollment::getSelectTime);
+        QueryWrapper<Enrollment> queryWrapper = new QueryWrapper<>();
+        queryWrapper.eq(StringUtils.hasText(studentNo), "s.student_no", studentNo);
+        queryWrapper.like(StringUtils.hasText(courseName), "c.course_name", courseName);
+        queryWrapper.orderByDesc("e.select_time");
 
         enrollmentService.pageWithNames(pageInfo, queryWrapper);
 

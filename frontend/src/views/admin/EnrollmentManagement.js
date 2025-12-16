@@ -5,14 +5,14 @@ export default {
     template: `
     <div class="content-card">
         <div style="margin-bottom: 20px; display: flex; gap: 10px; align-items: center;">
-            <el-input v-model="searchStudentId" placeholder="学生ID" style="width: 180px;"></el-input>
-            <el-input v-model="searchClassId" placeholder="班级ID" style="width: 180px;"></el-input>
+            <el-input v-model="searchStudentNo" placeholder="学生学号" style="width: 180px;"></el-input>
+            <el-input v-model="searchCourseName" placeholder="课程名称" style="width: 200px;"></el-input>
             <el-button type="primary" @click="loadData">查询</el-button>
         </div>
 
         <el-table :data="tableData" border style="width: 100%" v-loading="loading">
             <el-table-column prop="enrollmentId" label="记录ID" width="140"></el-table-column>
-            <el-table-column prop="studentId" label="学生ID" width="140"></el-table-column>
+            <el-table-column prop="studentNo" label="学号" width="140"></el-table-column>
             <el-table-column prop="studentName" label="学生姓名" width="120"></el-table-column>
             <el-table-column prop="classId" label="班级ID" width="140"></el-table-column>
             <el-table-column prop="courseName" label="课程名称" width="150"></el-table-column>
@@ -43,8 +43,8 @@ export default {
     `,
     data() {
         return {
-            searchStudentId: '',
-            searchClassId: '',
+            searchStudentNo: '',
+            searchCourseName: '',
             tableData: [],
             loading: false,
             page: 1,
@@ -62,8 +62,8 @@ export default {
                 const res = await getEnrollmentPage({
                     page: this.page,
                     pageSize: this.pageSize,
-                    studentId: this.searchStudentId,
-                    classId: this.searchClassId
+                    studentNo: this.searchStudentNo,
+                    courseName: this.searchCourseName
                 });
                 this.tableData = res.records;
                 this.total = res.total;

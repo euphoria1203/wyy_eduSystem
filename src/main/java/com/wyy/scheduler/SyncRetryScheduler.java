@@ -25,7 +25,7 @@ public class SyncRetryScheduler {
     private DataSyncService dataSyncService;
 
     private volatile boolean enabled = false;
-    private final AtomicLong intervalMs = new AtomicLong(300_000); // 5min default
+    private final AtomicLong intervalMs = new AtomicLong(300_000); // 默认5分钟
     private final AtomicLong batchSize = new AtomicLong(20);
     private volatile long lastRun = 0;
 

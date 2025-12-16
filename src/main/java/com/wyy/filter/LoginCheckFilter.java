@@ -36,13 +36,6 @@ public class LoginCheckFilter implements Filter {
         String[] urls = new String[]{
                 "/auth/login",          // 登录接口
                 "/auth/register",        // 注册接口
-                "/",                    // 根路径
-                "/index.html",          // 主页面
-                "/css/**",              // CSS文件
-                "/js/**",               // JS文件
-                "/img/**",              // 图片文件
-                "/fonts/**",            // 字体文件
-                "/favicon.ico",         // 图标
                 "/diagnostics/**",      // 数据源诊断接口
             "/admin/sync/manual/**", // 手动全量同步接口（仅内部/运维使用）
                 "/doc.html",            // Swagger文档
